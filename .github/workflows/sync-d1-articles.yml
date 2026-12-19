@@ -1,0 +1,50 @@
+name: Sync D1 Articles & Migrations
+
+on:
+  workflow_dispatch:
+    inputs:
+      apply_comments_ip_migration:
+        description: 'Apply migrations/0005_comments_ip.sql (idempotent)'
+        required: false
+        type: boolean
+        default: true
+      apply_post_optimizations:
+        description: 'Apply scripts/optimize-posts.sql to optimize 47 posts and rebuild FTS5'
+        required: false
+        type: boolean
+        default: true
+
+jobs:
+  sync-d1:
+    runs-on: ubuntu-latest
+    env:
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CF_API_TOKEN }}
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CF_ACCOUNT_ID }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: "1.3.14"
+
+      - name: Install dependencies
+        run: bun install --frozen-lockfile
+
+      - name: Apply comments IP column migration (idempotent)
+        if: ${{ inputs.apply_comments_ip_migration }}
+        run: |
+          COLS=$(bun x wrangler d1 execute void-blog-posts --remote --json --command "PRAGMA table_info(comments);")
+          if echo "$COLS" | grep -q '"name": "ip"'; then
+            echo "comments.ip column already exists; skipping 0005_comments_ip.sql"
+          else
+            bun x wrangler d1 execute void-blog-posts --remote --yes --file=migrations/0005_comments_ip.sql
+          fi
+
+      - name: Apply batch article optimizations and rebuild FTS5
+        if: ${{ inputs.apply_post_optimizations }}
+        run: |
+          bun x wrangler d1 execute void-blog-posts --remote --yes --file=scripts/optimize-posts.sql
+
+      - name: Verify D1 post counts and FTS5 index
+        run: |
+          bun x wrangler d1 execute void-blog-posts --remote --command "SELECT COUNT(*) AS published, SUM(CASE WHEN content LIKE '# %' THEN 1 ELSE 0 END) AS remaining_h1, (SELECT COUNT(*) FROM posts_fts) AS fts_rows FROM posts WHERE draft = 0 AND slug != 'about';"
