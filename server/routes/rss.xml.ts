@@ -1,8 +1,8 @@
 // server/routes/rss.xml.ts — 使用 feed 包生成 RSS 2.0
 import { Feed } from 'feed'
-import { hasD1, queryD1 } from '../utils/d1'
 import { demoPost } from '../content/demo-post'
-import { getServerMd } from '../utils/markdown'
+import { hasD1, queryD1 } from '../utils/d1'
+import { renderServerPostMarkdown } from '../utils/markdown'
 
 export default defineEventHandler(async (event) => {
   const rows = hasD1(event)
@@ -18,7 +18,7 @@ export default defineEventHandler(async (event) => {
     }]
 
   const config = useRuntimeConfig()
-  const base = config.public.siteUrl as string
+  const base = (config.public.siteUrl as string).replace(/\/+$/, '')
   const siteName = config.public.siteName as string
   const siteDescription = config.public.siteDescription as string
   const authorName = config.public.authorName as string
@@ -36,7 +36,6 @@ export default defineEventHandler(async (event) => {
     updated: rows[0] ? new Date(rows[0].pub_date) : new Date(),
     feedLinks: {
       rss: `${base}/rss.xml`,
-      atom: `${base}/atom.xml`,
     },
     author: {
       name: authorName,
@@ -45,14 +44,13 @@ export default defineEventHandler(async (event) => {
     },
   })
 
-  const md = getServerMd()
   for (const r of rows) {
     feed.addItem({
       title: r.title,
       id: `${base}/blog/${r.slug}`,
       link: `${base}/blog/${r.slug}`,
       description: r.description,
-      content: md.render(r.content),
+      content: renderServerPostMarkdown(r.content, r.title),
       date: new Date(r.pub_date),
       image: `${base}/og/${r.slug}`,
     })

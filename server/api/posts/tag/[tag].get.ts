@@ -1,11 +1,41 @@
+import type { PostRow } from '../../../types/index'
+import { demoPostSummary } from '../../../content/demo-post'
+import { hasD1, queryD1 } from '../../../utils/d1'
+import { parseTags, rowToSummary } from '../../../utils/response'
+
+function escapeSqlLike(value: string): string {
+  return value.replace(/[\\%_]/g, ch => `\\${ch}`)
+}
+
 export default defineEventHandler(async (event) => {
-  const tag = getRouterParam(event, 'tag')
+  const rawTag = getRouterParam(event, 'tag', { decode: true })
+  if (!rawTag) throw createError({ statusCode: 400, message: 'Missing tag' })
+
+  let tag = rawTag
+  try {
+    tag = decodeURIComponent(rawTag)
+  }
+  catch {
+    tag = rawTag
+  }
+  tag = tag.trim()
   if (!tag) throw createError({ statusCode: 400, message: 'Missing tag' })
-  const rows = await queryD1<{
-    slug: string; title: string; description: string; pub_date: string; tags: string; draft: number
-  }>(event, `SELECT slug,title,description,pub_date,tags,draft FROM posts WHERE draft=0 AND slug!='about' AND tags LIKE ? ORDER BY pub_date DESC`, [`%"${tag}"%`])
-  return rows.map(r => ({
-    slug: r.slug, title: r.title, description: r.description,
-    pub_date: r.pub_date, tags: JSON.parse(r.tags || '[]') as string[], draft: r.draft === 1,
-  }))
+
+  if (!hasD1(event)) {
+    return demoPostSummary.tags.includes(tag) ? [demoPostSummary] : []
+  }
+
+  const escaped = escapeSqlLike(JSON.stringify(tag))
+  const rows = await queryD1<PostRow>(
+    event,
+    `SELECT slug,title,description,pub_date,tags,draft,word_count
+     FROM posts
+     WHERE draft=0 AND slug!='about' AND tags LIKE ? ESCAPE '\\'
+     ORDER BY pub_date DESC, updated_at DESC`,
+    [`%${escaped}%`],
+  )
+
+  return rows
+    .filter(r => parseTags(r.tags).includes(tag))
+    .map(rowToSummary)
 })

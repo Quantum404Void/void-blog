@@ -7,9 +7,9 @@
         :key="h.slug"
         :class="['toc-item', `toc-h${h.depth}`, { active: activeSlug === h.slug }]"
       >
-        <a :href="`#${h.slug}`" @click.prevent="scrollTo(h.slug)">
+        <a :href="`#${h.slug}`" :title="h.text" @click.prevent="scrollTo(h.slug)">
           <span v-if="h.depth === 3" class="toc-h3-dot">·</span>
-          {{ h.text }}
+          <span class="truncate">{{ h.text }}</span>
         </a>
       </li>
     </ul>
@@ -21,40 +21,65 @@ defineOptions({ name: 'TableOfContents' })
 
 interface Heading { depth: number; slug: string; text: string }
 const props = defineProps<{ headings: Heading[] }>()
+const emit = defineEmits<{ select: [slug: string] }>()
 
 const activeSlug = shallowRef('')
 const prefersReducedMotion = useReducedMotion()
+let rafId = 0
 
 function scrollTo(slug: string) {
   const el = document.getElementById(slug)
   if (el) {
     const y = el.getBoundingClientRect().top + window.scrollY - 80
-    window.scrollTo({ top: y, behavior: prefersReducedMotion.value ? 'auto' : 'smooth' })
+    window.scrollTo({ top: Math.max(0, y), behavior: prefersReducedMotion.value ? 'auto' : 'smooth' })
+    activeSlug.value = slug
   }
+  emit('select', slug)
 }
 
-function onScroll() {
-  const headingEls = props.headings
-    .map(h => document.getElementById(h.slug))
-    .filter(Boolean) as HTMLElement[]
+function updateActiveHeading() {
+  rafId = 0
+  const pairs = props.headings
+    .map(h => ({ slug: h.slug, el: document.getElementById(h.slug) }))
+    .filter((item): item is { slug: string; el: HTMLElement } => Boolean(item.el))
 
-  const scrollY = window.scrollY + 120
-  for (let i = headingEls.length - 1; i >= 0; i--) {
-    const heading = headingEls[i]
-    const sourceHeading = props.headings[i]
-    if (heading && sourceHeading && heading.offsetTop <= scrollY) {
-      activeSlug.value = sourceHeading.slug
+  if (!pairs.length) {
+    activeSlug.value = props.headings[0]?.slug ?? ''
+    return
+  }
+
+  const threshold = window.scrollY + 120
+  for (let i = pairs.length - 1; i >= 0; i--) {
+    const item = pairs[i]!
+    const top = item.el.getBoundingClientRect().top + window.scrollY
+    if (top <= threshold) {
+      activeSlug.value = item.slug
       return
     }
   }
-  activeSlug.value = props.headings[0]?.slug ?? ''
+  activeSlug.value = pairs[0]!.slug
 }
 
-onMounted(() => {
-  window.addEventListener('scroll', onScroll, { passive: true })
-  onScroll()
+function scheduleUpdate() {
+  if (rafId) return
+  rafId = window.requestAnimationFrame(updateActiveHeading)
+}
+
+watch(() => props.headings, () => {
+  nextTick(updateActiveHeading)
 })
-onUnmounted(() => window.removeEventListener('scroll', onScroll))
+
+onMounted(() => {
+  window.addEventListener('scroll', scheduleUpdate, { passive: true })
+  window.addEventListener('resize', scheduleUpdate, { passive: true })
+  updateActiveHeading()
+})
+
+onUnmounted(() => {
+  window.removeEventListener('scroll', scheduleUpdate)
+  window.removeEventListener('resize', scheduleUpdate)
+  if (rafId) window.cancelAnimationFrame(rafId)
+})
 </script>
 
 <style scoped>
@@ -90,30 +115,27 @@ onUnmounted(() => window.removeEventListener('scroll', onScroll))
   transition: color 0.15s, padding-left 0.15s;
   padding: 0.45rem 0.5rem;
   font-size: 0.75rem;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
+  min-width: 0;
 }
 .toc-item.active a {
   color: var(--color-neon-cyan);
   background: rgba(0,212,255,0.07);
   padding-left: 0.75rem;
+  border-radius: 0.375rem;
 }
 .toc-item a:hover {
   color: var(--color-text-secondary);
   padding-left: 0.75rem;
 }
-/* h3 内嵌级 */
-.toc-h3 { }
 .toc-h3 a {
   padding-left: 1.25rem;
   font-size: 0.7rem;
-  opacity: 0.82;
+  opacity: 0.85;
 }
 .toc-h3.active a {
   padding-left: 1.5rem;
   opacity: 1;
-  color: rgba(0,212,255,0.8);
+  color: var(--color-neon-cyan);
 }
 .toc-h3 a:hover {
   padding-left: 1.5rem;

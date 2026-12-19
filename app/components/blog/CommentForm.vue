@@ -52,14 +52,14 @@
       </div>
     </div>
 
-    <div class="flex items-center justify-between mt-4">
+    <div class="flex items-center justify-between gap-3 mt-4">
       <transition name="fade">
-        <span v-if="error" class="text-neon-pink" style="font-size: 11px;">{{ error }}</span>
-        <span v-else-if="success" class="text-neon-green" style="font-size: 11px;">评论成功！</span>
+        <span v-if="error" role="alert" class="text-[var(--color-neon-pink)] font-mono text-[11px]">{{ error }}</span>
+        <span v-else-if="success" role="status" class="text-[var(--color-neon-green)] font-mono text-[11px]">评论成功！</span>
       </transition>
       <button
         type="submit"
-        class="submit-btn"
+        class="submit-btn ml-auto min-h-11"
         :disabled="submitting"
       >
         <span v-if="submitting" class="inline-flex items-center gap-2">
@@ -83,6 +83,11 @@ const content = ref('')
 const submitting = ref(false)
 const error = ref('')
 const success = ref(false)
+let successTimer: ReturnType<typeof setTimeout> | undefined
+
+onUnmounted(() => {
+  if (successTimer) clearTimeout(successTimer)
+})
 
 async function handleSubmit() {
   error.value = ''
@@ -95,7 +100,7 @@ async function handleSubmit() {
 
   submitting.value = true
   try {
-    const res = await $fetch(`/api/comments/${props.slug}`, {
+    const res = await $fetch<{ ok?: boolean }>(`/api/comments/${props.slug}`, {
       method: 'POST',
       body: {
         nickname: n,
@@ -107,10 +112,12 @@ async function handleSubmit() {
       success.value = true
       content.value = ''
       emit('submitted')
-      setTimeout(() => { success.value = false }, 3000)
+      if (successTimer) clearTimeout(successTimer)
+      successTimer = setTimeout(() => { success.value = false }, 3000)
     }
-  } catch (e: any) {
-    error.value = e?.data?.message || e?.message || '提交失败'
+  } catch (e: unknown) {
+    const err = e as { data?: { message?: string }; message?: string }
+    error.value = err?.data?.message || err?.message || '提交失败'
   } finally {
     submitting.value = false
   }

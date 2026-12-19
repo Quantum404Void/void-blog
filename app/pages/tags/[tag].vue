@@ -34,7 +34,7 @@
           <NuxtLink
             v-for="rt in relatedTags"
             :key="rt.tag"
-            :href="`/tags/${rt.tag}`"
+            :href="`/tags/${encodeURIComponent(rt.tag)}`"
             class="inline-flex items-center font-mono text-xs rounded-md border px-2 py-0.5 transition-all hover:brightness-125"
             :style="relatedTagStyle(rt.tag)"
           >
@@ -64,31 +64,35 @@
 import type { PostSummary } from '~/types/post'
 const { siteUrl, siteName } = useSiteConfig()
 const route = useRoute()
-const tag = route.params.tag as string
+const rawTag = route.params.tag as string
+const tag = (() => {
+  try { return decodeURIComponent(rawTag) }
+  catch { return rawTag }
+})()
 
-useCanonical(`/tags/${tag}`)
+useCanonical(`/tags/${encodeURIComponent(tag)}`)
 useSeoMeta({
   title: `#${tag} | ${siteName}`,
   description: `${siteName} 上关于 #${tag} 的所有技术文章`,
   ogTitle: `#${tag} | ${siteName}`,
   ogDescription: `${siteName} 上关于 #${tag} 的所有技术文章`,
-  ogUrl: `${siteUrl}/tags/${tag}`,
+  ogUrl: `${siteUrl}/tags/${encodeURIComponent(tag)}`,
 })
 
 const { getTagColorVar } = useTagColor()
 const tagColor = computed(() => getTagColorVar(tag))
 
-const { data: postsData } = await useFetch(`/api/posts/tag/${tag}`, { default: () => [] as PostSummary[] })
+const { data: postsData } = await useFetch(`/api/posts/tag/${encodeURIComponent(tag)}`, { default: () => [] as PostSummary[] })
 const posts = computed(() => postsData.value || [])
 
 // Date range
 const dateRange = computed(() => {
   const dates = posts.value
-    .filter((p: PostSummary) => p.pub_date)
-    .map((p: PostSummary) => new Date(p.pub_date))
-    .sort((a: Date, b: Date) => a.getTime() - b.getTime())
+    .map((p: PostSummary) => p.pub_date?.slice(0, 10) ?? '')
+    .filter(d => /^\d{4}-\d{2}-\d{2}$/.test(d))
+    .sort()
   if (dates.length < 2) return null
-  const fmt = (d: Date) => `${d.getFullYear()}.${String(d.getMonth() + 1).padStart(2, '0')}`
+  const fmt = (d: string) => `${d.slice(0, 4)}.${d.slice(5, 7)}`
   return { earliest: fmt(dates[0]!), latest: fmt(dates[dates.length - 1]!) }
 })
 

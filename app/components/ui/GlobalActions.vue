@@ -1,10 +1,15 @@
 <template>
   <!-- 回到顶部 -->
   <Transition name="fade-up">
-    <button v-if="showTop" @click="scrollTop"
-      class="fixed bottom-4 right-4 sm:bottom-6 sm:right-6 z-50 w-9 h-9 rounded-full border border-[var(--color-void-border)] bg-[var(--color-void-card)] text-[var(--color-text-muted)] hover:border-[rgba(0,212,255,0.4)] hover:text-[var(--color-neon-cyan)] transition-all flex items-center justify-center"
-      title="回到顶部 ↑">
-      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5">
+    <button
+      v-if="showTop"
+      type="button"
+      @click="scrollTop"
+      class="fixed bottom-4 right-4 sm:bottom-6 sm:right-6 z-40 size-11 rounded-full border border-[var(--color-void-border)] bg-[var(--color-void-card)] text-[var(--color-text-muted)] hover:border-[rgba(0,212,255,0.4)] hover:text-[var(--color-neon-cyan)] transition-all flex items-center justify-center"
+      aria-label="回到顶部"
+      title="回到顶部 ↑"
+    >
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" aria-hidden="true">
         <polyline points="18 15 12 9 6 15"/>
       </svg>
     </button>
@@ -46,29 +51,38 @@
 <script setup lang="ts">
 defineOptions({ name: 'GlobalActions' })
 
+const prefersReducedMotion = useReducedMotion()
+
 // 回到顶部
-const showTop = ref(false)
+const showTop = shallowRef(false)
 function onScroll() { showTop.value = window.scrollY > 400 }
-function scrollTop() { window.scrollTo({ top: 0, behavior: 'smooth' }) }
+function scrollTop() {
+  window.scrollTo({ top: 0, behavior: prefersReducedMotion.value ? 'auto' : 'smooth' })
+}
 
 // Konami code
-const KONAMI = ['ArrowUp','ArrowUp','ArrowDown','ArrowDown','ArrowLeft','ArrowRight','ArrowLeft','ArrowRight','b','a']
-const konamiActive = ref(false)
-let konamiTimer: ReturnType<typeof setTimeout>
+const KONAMI = ['ArrowUp', 'ArrowUp', 'ArrowDown', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'ArrowLeft', 'ArrowRight', 'b', 'a']
+const konamiActive = shallowRef(false)
+let konamiTimer: ReturnType<typeof setTimeout> | undefined
 
 // DOOM easter egg
-const doomActive = ref(false)
+const doomActive = shallowRef(false)
 const doomText = `> IDDQD ACTIVATED
 > GOD MODE: ON
 > HEALTH: ████████████ 200%
 > [YOU ARE INVULNERABLE]`
-let doomTimer: ReturnType<typeof setTimeout>
+let doomTimer: ReturnType<typeof setTimeout> | undefined
 
 // sudo easter egg
-const sudoActive = ref(false)
-const sudoText = ref('')
-let sudoTimer1: ReturnType<typeof setTimeout>
-let sudoTimer2: ReturnType<typeof setTimeout>
+const sudoActive = shallowRef(false)
+const sudoText = shallowRef('')
+let sudoTimer1: ReturnType<typeof setTimeout> | undefined
+let sudoTimer2: ReturnType<typeof setTimeout> | undefined
+
+// Matrix easter egg cleanup handles
+let matrixInterval: ReturnType<typeof setInterval> | undefined
+let matrixTimer: ReturnType<typeof setTimeout> | undefined
+let matrixCanvas: HTMLCanvasElement | null = null
 
 const matrixArt = `
  ██╗   ██╗ ██████╗ ██╗██████╗
@@ -78,9 +92,16 @@ const matrixArt = `
   ╚████╔╝ ╚██████╔╝██║██████╔╝
    ╚═══╝   ╚═════╝ ╚═╝╚═════╝`.trim()
 
-// 通用按键缓冲（滚动窗口，最长10字符）
 const keyBuffer: string[] = []
 const MAX_BUFFER = 10
+
+function isEditableTarget(target: EventTarget | null): boolean {
+  if (!(target instanceof HTMLElement)) return false
+  if (target.isContentEditable) return true
+  const tag = target.tagName
+  if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return true
+  return Boolean(target.closest('[contenteditable="true"], .cm-editor'))
+}
 
 function checkSequence(seq: string[]): boolean {
   if (keyBuffer.length < seq.length) return false
@@ -88,21 +109,35 @@ function checkSequence(seq: string[]): boolean {
   return tail.join(',') === seq.join(',')
 }
 
+function cleanupMatrix() {
+  if (matrixInterval) clearInterval(matrixInterval)
+  if (matrixTimer) clearTimeout(matrixTimer)
+  matrixInterval = undefined
+  matrixTimer = undefined
+  matrixCanvas?.remove()
+  matrixCanvas = null
+}
+
 function triggerMatrix() {
+  if (prefersReducedMotion.value) return
+  cleanupMatrix()
+
   const canvas = document.createElement('canvas')
   canvas.width = window.innerWidth
   canvas.height = window.innerHeight
   canvas.style.cssText = 'position:fixed;top:0;left:0;z-index:9999;pointer-events:none;background:rgba(0,0,0,0.85)'
   document.body.appendChild(canvas)
+  matrixCanvas = canvas
 
-  const ctx = canvas.getContext('2d')!
+  const ctx = canvas.getContext('2d')
+  if (!ctx) { cleanupMatrix(); return }
+
   const chars = '0123456789アイウエオカキクケコ'
   const colW = 16
   const cols = Math.floor(canvas.width / colW)
   const drops: number[] = Array.from({ length: cols }, () => Math.floor(Math.random() * -50))
 
-  let frame = 0
-  const interval = setInterval(() => {
+  matrixInterval = setInterval(() => {
     ctx.fillStyle = 'rgba(0,0,0,0.05)'
     ctx.fillRect(0, 0, canvas.width, canvas.height)
     for (let i = 0; i < cols; i++) {
@@ -110,7 +145,6 @@ function triggerMatrix() {
       const trailChar = chars[Math.floor(Math.random() * chars.length)]!
       const x = i * colW
       const y = drops[i]! * colW
-      // head: bright white, body: green
       ctx.font = `${colW - 2}px monospace`
       ctx.fillStyle = '#ffffff'
       ctx.fillText(char, x, y)
@@ -119,13 +153,9 @@ function triggerMatrix() {
       if (y > canvas.height && Math.random() > 0.975) drops[i] = 0
       drops[i]!++
     }
-    frame++
   }, 50)
 
-  setTimeout(() => {
-    clearInterval(interval)
-    canvas.remove()
-  }, 5000)
+  matrixTimer = setTimeout(cleanupMatrix, 5000)
 }
 
 function triggerDoom() {
@@ -148,18 +178,19 @@ function triggerSudo() {
 }
 
 function onKeydown(e: KeyboardEvent) {
-  // / 快捷键
-  if (e.key === '/' && !['INPUT','TEXTAREA'].includes((e.target as HTMLElement)?.tagName)) {
-    e.preventDefault(); navigateTo('/search'); return
-  }
-  // 只捕获非输入框的按键用于彩蛋检测
-  if (['INPUT','TEXTAREA'].includes((e.target as HTMLElement)?.tagName)) return
+  if (e.ctrlKey || e.metaKey || e.altKey) return
+  if (isEditableTarget(e.target)) return
 
-  const key = e.key
-  keyBuffer.push(key)
+  // / 快捷键快速搜索
+  if (e.key === '/') {
+    e.preventDefault()
+    void navigateTo('/explore?tab=search')
+    return
+  }
+
+  keyBuffer.push(e.key)
   if (keyBuffer.length > MAX_BUFFER) keyBuffer.shift()
 
-  // Konami
   if (checkSequence(KONAMI)) {
     konamiActive.value = true
     clearTimeout(konamiTimer)
@@ -167,25 +198,21 @@ function onKeydown(e: KeyboardEvent) {
     return
   }
 
-  // Matrix: m-a-t-r-i-x
-  if (checkSequence(['m','a','t','r','i','x'])) {
+  if (checkSequence(['m', 'a', 't', 'r', 'i', 'x'])) {
     triggerMatrix()
     keyBuffer.length = 0
     return
   }
 
-  // DOOM: i-d-d-q-d
-  if (checkSequence(['i','d','d','q','d'])) {
+  if (checkSequence(['i', 'd', 'd', 'q', 'd'])) {
     triggerDoom()
     keyBuffer.length = 0
     return
   }
 
-  // sudo: s-u-d-o
-  if (checkSequence(['s','u','d','o'])) {
+  if (checkSequence(['s', 'u', 'd', 'o'])) {
     triggerSudo()
     keyBuffer.length = 0
-    return
   }
 }
 
@@ -200,6 +227,7 @@ onUnmounted(() => {
   clearTimeout(doomTimer)
   clearTimeout(sudoTimer1)
   clearTimeout(sudoTimer2)
+  cleanupMatrix()
 })
 </script>
 

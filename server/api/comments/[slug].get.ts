@@ -1,8 +1,10 @@
-import { queryD1 } from '~~/server/utils/d1'
 import type { H3Event } from 'h3'
+import { hasD1, queryD1 } from '~~/server/utils/d1'
 
 export default defineEventHandler(async (event: H3Event) => {
-  const slug = getRouterParam(event, 'slug')!
+  const slug = getRouterParam(event, 'slug')
+  if (!slug) throw createError({ statusCode: 400, message: 'Missing slug' })
+  if (!hasD1(event)) return []
 
   const rows = await queryD1<{
     id: number

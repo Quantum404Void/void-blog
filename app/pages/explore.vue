@@ -1,5 +1,5 @@
 <template>
-  <div class="min-h-screen bg-[var(--color-void)] overflow-x-hidden">
+  <div class="min-h-screen bg-[var(--color-void)] overflow-x-clip">
     <AppNav :crumbs="[{ label: 'explore', href: '/explore' }]" />
 
     <main class="layout-shell layout-content py-12 sm:py-18" ref="mainRef">
@@ -56,6 +56,11 @@
           </div>
         </div>
 
+        <!-- Error -->
+        <p v-if="searchError" role="alert" class="mb-5 font-mono text-xs text-[var(--color-neon-pink)]">
+          {{ searchError }}
+        </p>
+
         <!-- Empty -->
         <div v-else-if="searched && !pending && results.length === 0" class="py-10 text-center">
           <p class="font-mono text-2xl text-[var(--color-text-muted)] mb-3">∅</p>
@@ -72,7 +77,7 @@
             <div class="flex flex-col gap-1.5">
               <div class="flex items-center gap-2 flex-wrap">
                 <time class="font-mono text-[10px] font-bold tracking-wider text-[var(--color-text-muted)] uppercase">
-                  {{ formatFullDate(post.pub_date) }}
+                  {{ formatDate(post.pub_date) }}
                 </time>
                 <span v-for="tag in post.tags.slice(0,2)" :key="tag"
                   class="font-mono text-[10px] px-2 py-0.5 rounded border border-[var(--color-void-border)] text-[var(--color-text-muted)] leading-none"
@@ -126,7 +131,7 @@
              class="flex flex-wrap justify-center items-baseline gap-x-3 gap-y-2 px-2 py-2 leading-relaxed">
           <NuxtLink
             v-for="item in filteredTags" :key="item.tag"
-            :href="`/tags/${item.tag}`"
+            :href="`/tags/${encodeURIComponent(item.tag)}`"
             class="group inline-flex items-baseline gap-0.5 rounded-md px-2 py-1 transition-all duration-200 ease-out hover:scale-110"
             :style="tagCloudStyle(item)"
           >
@@ -219,7 +224,9 @@ const results = ref<PostSummary[]>([])
 const pending = shallowRef(false)
 const searched = shallowRef(false)
 const lastQ = shallowRef('')
+const searchError = shallowRef('')
 
+const { formatDate } = useFormatDate()
 const { data: tagsData } = await useFetch('/api/tags', { default: () => ({} as Record<string, number>) })
 
 const hotTags = computed(() =>
@@ -227,35 +234,47 @@ const hotTags = computed(() =>
 )
 
 function highlight(text: string): string {
-  const safeText = escapeHtml(text)
-  if (!lastQ.value || !safeText) return safeText
-  const escaped = lastQ.value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
-  return safeText.replace(new RegExp(`(${escaped})`, 'gi'), '<mark class="search-highlight">$1</mark>')
+  if (!text) return ''
+  if (!lastQ.value) return escapeHtml(text)
+  const escapedQuery = lastQ.value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+  const regex = new RegExp(`(${escapedQuery})`, 'gi')
+  return text
+    .split(regex)
+    .map((part, idx) => (idx % 2 === 1 ? `<mark class="search-highlight">${escapeHtml(part)}</mark>` : escapeHtml(part)))
+    .join('')
 }
 
 function escapeHtml(text: string) {
   return text.replace(/[&<>"']/g, character => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[character] ?? character)
 }
 
-function formatFullDate(date: string) {
-  return new Date(date).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })
-}
-
 async function doSearch() {
+  searchError.value = ''
   if (!q.value.trim()) { results.value = []; searched.value = false; return }
   pending.value = true
   lastQ.value = q.value.trim()
-  await router.replace({ query: { q: q.value } })
+  await router.replace({ query: { q: lastQ.value } })
   try {
-    results.value = await $fetch<PostSummary[]>(`/api/search?q=${encodeURIComponent(q.value)}`)
+    results.value = await $fetch<PostSummary[]>(`/api/search?q=${encodeURIComponent(lastQ.value)}`)
     searched.value = true
-  } finally {
+  }
+  catch {
+    searchError.value = '搜索请求失败，请稍后重试。'
+    results.value = []
+    searched.value = true
+  }
+  finally {
     pending.value = false
   }
 }
 
 onMounted(() => {
-  if (q.value) doSearch()
+  if (q.value) {
+    void doSearch()
+  }
+  else if (route.query.tab === 'search') {
+    searchInput.value?.focus()
+  }
 })
 
 // ── 标签 ──────────────────────────────────────────────────
@@ -274,9 +293,7 @@ const tags = computed(() =>
     })
 )
 
-const totalTagPosts = computed(() =>
-  Object.values(tagsData.value || {}).reduce((a, b) => a + b, 0)
-)
+const totalTagPosts = computed(() => (postsData.value || []).length)
 
 const filteredTags = computed(() => {
   const tq = tagQuery.value.trim().toLowerCase()

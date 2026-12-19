@@ -1,10 +1,9 @@
 // server/api/posts/[slug].get.ts
 import type { PostRow } from '../../types/index'
-import { parseTags } from '../../utils/response'
-
-import { getServerMd } from '../../utils/markdown'
 import { DEMO_POST_SLUG, demoPost } from '../../content/demo-post'
-import { hasD1 } from '../../utils/d1'
+import { hasD1, queryD1 } from '../../utils/d1'
+import { renderServerPostMarkdown } from '../../utils/markdown'
+import { parseTags } from '../../utils/response'
 
 export default defineEventHandler(async (event) => {
   const slug = getRouterParam(event, 'slug')
@@ -14,7 +13,7 @@ export default defineEventHandler(async (event) => {
     if (slug === DEMO_POST_SLUG) {
       return {
         ...demoPost,
-        content_html: getServerMd().render(demoPost.content),
+        content_html: renderServerPostMarkdown(demoPost.content, demoPost.title),
       }
     }
     throw createError({ statusCode: 404, message: 'Post not found' })
@@ -25,7 +24,7 @@ export default defineEventHandler(async (event) => {
   if (!rows.length) throw createError({ statusCode: 404, message: 'Post not found' })
   const r = rows[0]!
   // 服务端预渲染基础 HTML（无 Shiki 高亮），客户端立刻展示，Shiki 就绪后静默增量替换
-  const contentHtml = getServerMd().render(r.content ?? '')
+  const contentHtml = renderServerPostMarkdown(r.content ?? '', r.title)
   return {
     slug: r.slug,
     title: r.title,
@@ -33,6 +32,8 @@ export default defineEventHandler(async (event) => {
     content: r.content,
     content_html: contentHtml,
     pub_date: r.pub_date,
+    updated_at: r.updated_at || undefined,
+    word_count: r.word_count || undefined,
     tags: parseTags(r.tags),
     draft: r.draft === 1,
   }

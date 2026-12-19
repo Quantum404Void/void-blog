@@ -17,6 +17,8 @@ export interface PostSummary {
 
 export interface Post extends PostSummary {
   content: string
+  /** 最近更新时间（来自 D1 posts.updated_at） */
+  updated_at?: string
   /** 服务端预渲染的基础 HTML（无 Shiki 高亮），客户端立刻展示 */
   content_html?: string
 }

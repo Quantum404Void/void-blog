@@ -1,5 +1,5 @@
 <template>
-  <div class="min-h-screen bg-[var(--color-void)] overflow-x-hidden">
+  <div class="min-h-screen bg-[var(--color-void)] overflow-x-clip">
     <AppNav :crumbs="[{ label: 'blog', href: '/blog' }]" />
 
     <main class="layout-shell layout-reading py-14 sm:py-20" ref="mainRef">
@@ -54,12 +54,15 @@
               class="post-scroll-item group block border-b border-[var(--color-void-border)] py-8 last:border-0 transition-all duration-200 hover:border-[rgba(0,212,255,0.15)]"
             >
               <div class="flex flex-col gap-2">
-                <!-- Date + tags row -->
-                <div class="flex items-center gap-3">
+                <!-- Date + reading meta + tags row -->
+                <div class="flex flex-wrap items-center gap-x-3 gap-y-1.5">
                   <time :datetime="post.pub_date"
                         class="font-mono text-[11px] font-bold tracking-wider text-[var(--color-text-muted)] uppercase tabular-nums">
-                    {{ formatFullDate(post.pub_date) }}
+                    {{ formatDate(post.pub_date) }}
                   </time>
+                  <span v-if="post.word_count" class="font-mono text-[10px] text-[var(--color-text-muted)] tabular-nums">
+                    {{ formatCount(post.word_count) }} 字
+                  </span>
                   <span
                     v-for="tag in post.tags.slice(0, 2)" :key="tag"
                     class="font-mono text-[10px] px-2 py-0.5 rounded border border-[var(--color-void-border)] text-[var(--color-text-muted)] leading-none"
@@ -127,12 +130,8 @@ const filtered = computed(() =>
 )
 
 const { getTagColor } = useTagColor()
-const { formatMonthDay } = useFormatDate()
-
-// 完整日期格式：Jan 17, 2026
-function formatFullDate(date: string) {
-  return new Date(date).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })
-}
+const { formatDate } = useFormatDate()
+const { formatCount } = useReadingTime()
 
 const byYear = computed(() => {
   const map = new Map<string, PostSummary[]>()

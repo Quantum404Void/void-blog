@@ -39,6 +39,11 @@
   --color-text-secondary: #a8a8c8;
   --color-text-muted: #9292b8;
 
+  /* Code block surface (stays dark for github-dark-dimmed syntax contrast) */
+  --color-code-bg: #13131f;
+  --color-code-border: #1e1e30;
+  --color-code-fg: #e8e8f0;
+
   /* Typography */
   --font-mono: "JetBrains Mono", ui-monospace, "Cascadia Code", "Fira Code", "Source Code Pro", Consolas, "Courier New", monospace;
   --font-sans: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", sans-serif;
@@ -74,11 +79,11 @@
 
   html {
     scroll-behavior: smooth;
-    overflow-x: hidden;  /* 防止任何元素溢出导致页面水平拉宽 */
+    overflow-x: clip;  /* 防止水平溢出且不破坏 position: sticky */
   }
 
   body {
-    overflow-x: hidden;
+    overflow-x: clip;
     background-color: var(--color-void);
     color: var(--color-text-primary);
     font-family: var(--font-sans);
@@ -94,22 +99,23 @@
   }
 
   ::selection {
-    background: rgba(0,212,255,0.25);
-    color: #e8e8f0;
+    background: rgba(0,212,255,0.22);
+    color: var(--color-text-primary);
   }
 
-  ::-webkit-scrollbar { width: 6px; height: 6px; }
-  ::-webkit-scrollbar-track { background: #0a0a0f; }
+  ::-webkit-scrollbar { width: 4px; height: 4px; }
+  ::-webkit-scrollbar-track { background: transparent; }
   ::-webkit-scrollbar-thumb {
-    background: rgba(0,212,255,0.3);
+    background: rgba(0,212,255,0.24);
     border-radius: 3px;
   }
-  ::-webkit-scrollbar-thumb:hover { background: rgba(0,212,255,0.6); }
+  ::-webkit-scrollbar-thumb:hover { background: rgba(0,212,255,0.55); }
 
   :focus-visible {
-    outline: 2px solid rgba(0,212,255,0.5);
+    outline: 2px solid rgba(0,212,255,0.6);
     outline-offset: 2px;
     border-radius: 4px;
+    box-shadow: 0 0 0 3px rgba(0,212,255,0.12);
   }
 
   pre {
@@ -363,15 +369,7 @@
    _prose-extended.css — prose 扩展：blockquote/表格/列表/链接/kbd/mark
    ═══════════════════════════════════════════════════════ */
 
-/* ── 全局 neon 光晕选择框（terminal 风） ── */
-:focus-visible {
-  outline: 1px solid rgba(0,212,255,0.6);
-  outline-offset: 2px;
-  border-radius: 4px;
-  box-shadow: 0 0 0 3px rgba(0,212,255,0.12);
-}
-
-/* ── prose 标题颜色分级（覆盖上面的一般定义）── */
+/* ── prose 标题颜色分级 ── */
 .prose h1 { color: var(--color-text-primary); }
 
 /* ── prose blockquote 赛博风 ── */
@@ -395,33 +393,56 @@
   margin-bottom: 0.4rem;
 }
 
-/* ── prose 表格 ── */
+/* ── prose 响应式表格 ── */
+.prose .table-wrap {
+  width: 100%;
+  max-width: 100%;
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+  margin: 1.75rem 0;
+  border: 1px solid var(--color-void-border);
+  border-radius: 0.75rem;
+}
 .prose table {
   width: 100%;
   border-collapse: collapse;
   font-size: 0.875rem;
   font-family: var(--font-mono);
   margin: 1.5rem 0;
-  min-width: 36rem;
+}
+.prose .table-wrap table {
+  margin: 0;
 }
 .prose thead tr {
   background: rgba(0,212,255,0.08);
   border-bottom: 1px solid rgba(0,212,255,0.3);
 }
 .prose thead th {
-  padding: 0.6rem 1rem;
+  padding: 0.65rem 1rem;
   color: var(--color-neon-cyan);
   font-weight: 600;
   text-align: left;
+  white-space: nowrap;
 }
 .prose tbody tr {
   border-bottom: 1px solid var(--color-void-border);
   transition: background 0.15s;
 }
-.prose tbody tr:hover { background: rgba(255,255,255,0.03); }
+.prose tbody tr:last-child { border-bottom: none; }
+.prose tbody tr:hover { background: rgba(0,212,255,0.03); }
 .prose tbody td {
-  padding: 0.6rem 1rem;
+  padding: 0.65rem 1rem;
   color: var(--color-text-secondary);
+}
+
+/* ── KaTeX 公式展示 ── */
+.prose .math-display {
+  max-width: 100%;
+  overflow-x: auto;
+  overflow-y: hidden;
+  padding: 0.5rem 0;
+  margin: 1.5rem 0;
+  text-align: center;
 }
 
 /* ── prose ul/ol 自定义 bullet ── */
@@ -453,12 +474,19 @@
    _shiki.css — 代码高亮（Shiki）+ Callout 提示框
    ═══════════════════════════════════════════════════════ */
 
-/* Shiki 代码块样式 — ssvex 风格 */
-/* Shiki 输出: .shiki > code > span.line */
+/* Shiki 代码块样式 */
+/* 外壳 .code-block-wrap 固定 copy-btn，内部 pre.shiki 横向滚动 */
+.prose .code-block-wrap {
+  position: relative;
+  margin: 1.75rem 0;
+}
+.prose .code-block-wrap > .shiki {
+  margin: 0;
+}
 .prose .shiki {
   position: relative;
   border-radius: 0.875rem;
-  border: 1px solid var(--color-void-border);
+  border: 1px solid var(--color-code-border);
   padding: 0;
   margin: 1.75rem 0;
   max-width: 100%;
@@ -470,23 +498,25 @@
   font-family: var(--font-mono);
   font-size: 0.875rem;
   tab-size: 2;
-  background: var(--color-void-card) !important;
+  color: var(--color-code-fg);
+  background: var(--color-code-bg) !important;
 }
-/* header bar: 语言名 + 文件名 */
+/* header bar: 语言名 */
 .prose .shiki[data-lang]::before {
   content: attr(data-lang);
   display: flex;
   align-items: center;
-  position: relative;
-  padding: 0.55rem 1rem;
+  position: sticky;
+  left: 0;
+  padding: 0.55rem 5.5rem 0.55rem 1rem;
   font-family: var(--font-mono);
   font-size: 11px;
   font-weight: 500;
   letter-spacing: 0.08em;
   text-transform: uppercase;
-  color: rgba(180, 180, 210, 0.5);
+  color: rgba(180, 180, 210, 0.72);
   background: rgba(255, 255, 255, 0.03);
-  border-bottom: 1px solid var(--color-void-border);
+  border-bottom: 1px solid var(--color-code-border);
   pointer-events: none;
   user-select: none;
 }
@@ -502,6 +532,9 @@
   width: max-content;
   min-width: 100%;
   overflow: visible;
+}
+.prose .shiki:not([data-lang]) code {
+  padding-top: 2.35rem;
 }
 .prose .shiki .line {
   display: inline-block;
@@ -569,50 +602,50 @@
   box-shadow: 0 0 0 1px rgba(0,212,255,0.3), 0 4px 24px rgba(0,212,255,0.08);
 }
 
-/* ── 标题 glow 动效 ── */
-.glow-green  { text-shadow: 0 0 6px rgba(0,255,136,0.35); }
-.glow-cyan   { text-shadow: 0 0 6px rgba(0,212,255,0.35); }
-.glow-purple { text-shadow: 0 0 6px rgba(180,76,255,0.35); }
-
 /* ── 布局工具 class ── */
 .nav-glass {
-  background: rgba(10, 10, 15, 0.85);
+  background: color-mix(in srgb, var(--color-void) 88%, transparent);
   backdrop-filter: blur(16px);
 }
 .toc-glass {
-  background: rgba(19, 19, 31, 0.6);
+  background: color-mix(in srgb, var(--color-void-card) 75%, transparent);
   backdrop-filter: blur(8px);
 }
 
-/* ── 复制按钮 copy-btn 增强（配合 useCodeCopy） ── */
+/* ── 复制按钮 copy-btn 增强（配合 useCodeCopy + .code-block-wrap） ── */
 .copy-btn {
   position: absolute;
-  top: 0.3rem;
+  top: 0.42rem;
   right: 0.75rem;
   z-index: 10;
-  display: flex;
+  display: inline-flex;
   align-items: center;
   gap: 4px;
-  padding: 2px 7px;
-  background: transparent;
-  border: 1px solid rgba(255,255,255,0.08);
-  border-radius: 4px;
+  padding: 3px 8px;
+  background: rgba(19, 19, 31, 0.82);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  border-radius: 5px;
   cursor: pointer;
-  color: rgba(168,168,200,0.45);
+  color: rgba(190, 190, 220, 0.72);
   font-family: var(--font-mono);
-  font-size: 10px;
+  font-size: 11px;
   letter-spacing: 0.04em;
-  line-height: 1.6;
+  line-height: 1.5;
   user-select: none;
-  transition: all 0.15s ease;
+  transition: color 0.15s ease, border-color 0.15s ease, background-color 0.15s ease;
 }
 .copy-btn:hover {
-  color: rgba(168,168,200,0.9);
-  border-color: rgba(0,212,255,0.3);
-  background: rgba(0,212,255,0.05);
+  color: rgba(0, 212, 255, 0.92);
+  border-color: rgba(0, 212, 255, 0.35);
+  background: rgba(0, 212, 255, 0.08);
+}
+.copy-btn[data-copied="1"] {
+  color: rgba(0, 255, 136, 0.95);
+  border-color: rgba(0, 255, 136, 0.4);
+  background: rgba(0, 255, 136, 0.1);
 }
 .copy-btn:focus-visible {
-  outline: 2px solid rgba(0,212,255,0.5);
+  outline: 2px solid rgba(0, 212, 255, 0.6);
   outline-offset: 2px;
 }
 .copy-label { pointer-events: none; }
@@ -631,16 +664,6 @@
 /* ── 文章卡片时间线连接线渐变增强 ── */
 .timeline-dot-active {
   box-shadow: 0 0 0 3px rgba(0,212,255,0.15), 0 0 8px rgba(0,212,255,0.4);
-}
-
-/* ── 选择高亮赛博色 ── */
-::selection {
-  background: rgba(0,212,255,0.2);
-  color: #e8e8f0;
-}
-::-moz-selection {
-  background: rgba(0,212,255,0.2);
-  color: #e8e8f0;
 }
 
 /* ── prose 内 strong 加强颜色 ── */
@@ -728,19 +751,18 @@
     font-size: 1.12rem;
   }
 
+  .prose .code-block-wrap {
+    margin: 1.25rem 0;
+  }
+
   .prose .shiki {
     margin: 1.25rem 0;
     padding: 0;
     font-size: 0.8125rem;
     border-radius: 0.875rem;
   }
-  .prose .shiki::before {
-    left: 0.85rem;
-  }
-  .prose .shiki[data-lang]::after {
-    left: 4.15rem;
-    top: 0.6rem;
-    font-size: 9px;
+  .prose .code-block-wrap > .shiki {
+    margin: 0;
   }
 
   .prose blockquote,
@@ -749,16 +771,12 @@
   }
 
   .prose table {
-    display: block;
-    overflow-x: auto;
-    -webkit-overflow-scrolling: touch;
-    font-size: 0.75rem;
+    font-size: 0.8125rem;
   }
 
   .prose thead th,
   .prose tbody td {
     padding: 0.55rem 0.7rem;
-    white-space: nowrap;
   }
 
   .prose ul {
@@ -870,16 +888,6 @@ body::before {
 .prose .shiki .line:hover {
   background: rgba(255,255,255,0.025);
 }
-
-
-/* 滚动条美化增强 */
-::-webkit-scrollbar { width: 4px; height: 4px; }
-::-webkit-scrollbar-track { background: transparent; }
-::-webkit-scrollbar-thumb {
-  background: rgba(0,212,255,0.2);
-  border-radius: 2px;
-}
-::-webkit-scrollbar-thumb:hover { background: rgba(0,212,255,0.5); }
 
 /* Lab tools — shared accessible controls */
 .tool-field {

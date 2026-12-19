@@ -87,7 +87,6 @@ export default defineNuxtConfig({
         { rel: 'icon', type: 'image/x-icon', href: '/favicon.ico', sizes: '48x48' },
         { rel: 'apple-touch-icon', href: '/icons/pwa-192x192.png' },
         { rel: 'sitemap', type: 'application/xml', href: '/sitemap.xml' },
-        { rel: 'canonical', href: 'https://void.redx.space' },
         { rel: 'alternate', type: 'application/rss+xml', title: 'void.dev RSS', href: '/rss.xml' },
       ],
       meta: [
@@ -155,8 +154,9 @@ export default defineNuxtConfig({
     '/api/tags': { headers: { 'Cache-Control': 's-maxage=60, stale-while-revalidate=120' } },
     '/api/search': { headers: { 'Cache-Control': 's-maxage=30, stale-while-revalidate=60' } },
     '/api/stats': { headers: { 'Cache-Control': 's-maxage=30' } },
-    // 动态数据（统计、管理）：不缓存
-    '/api/posts/*/stats': { headers: { 'Cache-Control': 'no-store' } },
+    // 动态数据（统计、评论、管理）：不缓存
+    '/api/stats/**': { headers: { 'Cache-Control': 'no-store' } },
+    '/api/comments/**': { headers: { 'Cache-Control': 'no-store' } },
     '/api/admin/**': { headers: { 'Cache-Control': 'no-store' } },
     '/api/auth/**': { headers: { 'Cache-Control': 'no-store' } },
     '/api/ai-chat': { headers: { 'Cache-Control': 'no-store' } },

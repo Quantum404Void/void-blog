@@ -1,5 +1,5 @@
 <template>
-  <div class="min-h-screen bg-[var(--color-void)] overflow-x-hidden">
+  <div class="min-h-screen bg-[var(--color-void)] overflow-x-clip">
     <AppNav />
 
     <!-- Hero -->
@@ -26,20 +26,20 @@
               记录真正踩过的坑、做过的工具，以及仍在验证中的技术想法。
             </p>
             <div class="font-mono text-sm space-y-2.5 max-w-2xl" aria-label="作者技术领域与状态">
-              <p ref="heroLine0Wrap" style="color:#c8c8e0">
-                <span style="color:#b400ff">interest</span>
-                <span style="color:#6666aa"> = </span>
-                <span ref="heroLine0" style="color:#00d4ff">["C++", "Python", "AI Agent", "桌面应用"]</span>
+              <p ref="heroLine0Wrap" class="text-[var(--color-text-secondary)]">
+                <span class="text-[var(--color-neon-purple)]">interest</span>
+                <span class="text-[var(--color-text-muted)]"> = </span>
+                <span ref="heroLine0" class="text-[var(--color-neon-cyan)]">["C++", "Python", "AI Agent", "桌面应用"]</span>
               </p>
-              <p ref="heroLine1Wrap" style="color:#c8c8e0">
-                <span style="color:#b400ff">stack</span>
-                <span style="color:#6666aa"> = </span>
-                <span ref="heroLine1" style="color:#39ff14">["C++", "TypeScript", "Vue", "Nuxt"]</span>
+              <p ref="heroLine1Wrap" class="text-[var(--color-text-secondary)]">
+                <span class="text-[var(--color-neon-purple)]">stack</span>
+                <span class="text-[var(--color-text-muted)]"> = </span>
+                <span ref="heroLine1" class="text-[var(--color-neon-green)]">["C++", "TypeScript", "Vue", "Nuxt"]</span>
               </p>
-              <p ref="heroLine2Wrap" style="color:#c8c8e0">
-                <span style="color:#b400ff">status</span>
-                <span style="color:#6666aa"> = </span>
-                <span ref="heroLine2" style="color:#39ff14">在线 ●</span>
+              <p ref="heroLine2Wrap" class="text-[var(--color-text-secondary)]">
+                <span class="text-[var(--color-neon-purple)]">status</span>
+                <span class="text-[var(--color-text-muted)]"> = </span>
+                <span ref="heroLine2" class="text-[var(--color-neon-green)]">在线 ●</span>
               </p>
             </div>
           </div>
@@ -49,17 +49,17 @@
         <div ref="heroStats" class="flex flex-wrap gap-x-6 gap-y-3 font-mono text-xs text-[var(--color-text-secondary)]" aria-label="站点统计">
           <div class="flex items-center gap-2">
             <span class="text-[var(--color-neon-green)]">▸</span>
-            <span style="color:#e8e8f0;font-weight:bold">{{ allPosts.length }}</span>
+            <span class="font-bold text-[var(--color-text-primary)]">{{ allPosts.length }}</span>
             <span>篇文章</span>
           </div>
           <div class="flex items-center gap-2">
             <span class="text-[var(--color-neon-cyan)]">▸</span>
-            <span style="color:#e8e8f0;font-weight:bold">{{ allTags.length }}</span>
+            <span class="font-bold text-[var(--color-text-primary)]">{{ allTags.length }}</span>
             <span>个标签</span>
           </div>
           <div class="flex items-center gap-2">
             <span class="text-[var(--color-neon-purple)]">▸</span>
-            <span style="color:#e8e8f0;font-weight:bold">{{ startYear }}</span>
+            <span class="font-bold text-[var(--color-text-primary)]">{{ startYear }}</span>
             <span>年至今</span>
           </div>
         </div>

@@ -2,6 +2,6 @@
 export function useCanonical(path: string = '') {
   const { siteUrl } = useSiteConfig()
   useHead({
-    link: [{ rel: 'canonical', href: `${siteUrl}${path}` }]
+    link: [{ key: 'canonical', rel: 'canonical', href: `${siteUrl}${path}` }],
   })
 }

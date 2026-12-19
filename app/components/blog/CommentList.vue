@@ -9,14 +9,16 @@
     <div v-for="c in comments" :key="c.id" class="comment-item">
       <div class="comment-header">
         <span class="comment-nickname">{{ c.nickname }}</span>
-        <span class="comment-time">{{ formatTime(c.created_at) }}</span>
+        <span class="comment-time">{{ formatCommentTime(c.created_at) }}</span>
       </div>
-      <div class="comment-body" v-html="renderContent(c.content)"></div>
+      <div class="comment-body" v-html="renderCommentMarkdown(c.content)"></div>
     </div>
   </div>
 </template>
 
 <script setup lang="ts">
+import { formatCommentTime, renderCommentMarkdown } from '~/utils/commentMarkdown'
+
 defineOptions({ name: 'CommentList' })
 
 interface Comment {
@@ -28,36 +30,6 @@ interface Comment {
 }
 
 defineProps<{ comments: Comment[] }>()
-
-function formatTime(iso: string): string {
-  const d = new Date(iso + 'Z')
-  const now = new Date()
-  const diff = now.getTime() - d.getTime()
-  const mins = Math.floor(diff / 60000)
-  if (mins < 1) return '刚刚'
-  if (mins < 60) return `${mins} 分钟前`
-  const hours = Math.floor(mins / 60)
-  if (hours < 24) return `${hours} 小时前`
-  const days = Math.floor(hours / 24)
-  if (days < 30) return `${days} 天前`
-  return d.toLocaleDateString('zh-CN', { year: 'numeric', month: '2-digit', day: '2-digit' })
-}
-
-function renderContent(text: string): string {
-  // 简单转义 HTML + 基本 Markdown（链接、粗体、代码）
-  let html = text
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;')
-    .replace(/\n/g, '<br>')
-  // inline code
-  html = html.replace(/`([^`]+)`/g, '<code class="inline-code">$1</code>')
-  // bold
-  html = html.replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>')
-  // links
-  html = html.replace(/\[([^\]]+)\]\(([^)]+)\)/g, '<a href="$2" target="_blank" rel="noopener">$1</a>')
-  return html
-}
 </script>
 
 <style scoped>
@@ -116,6 +88,7 @@ function renderContent(text: string): string {
   font-size: 13px;
   line-height: 1.7;
   color: var(--color-text-secondary);
+  overflow-wrap: break-word;
 }
 .comment-body :deep(.inline-code) {
   background: var(--color-void-muted);

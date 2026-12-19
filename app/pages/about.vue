@@ -1,5 +1,5 @@
 <template>
-  <div class="min-h-screen bg-[var(--color-void)] overflow-x-hidden">
+  <div class="min-h-screen bg-[var(--color-void)] overflow-x-clip">
     <AppNav :crumbs="[{ label: 'about' }]" />
 
     <main class="layout-shell layout-content py-12 sm:py-16">
@@ -82,15 +82,21 @@
             <span class="text-[var(--color-neon-purple)]">▸</span> cat ./package.json | jq '.stack[]'
           </div>
           <div class="flex flex-wrap gap-2">
-            <component
-              :is="tech.tag ? 'NuxtLink' : 'span'"
-              v-for="tech in stack" :key="tech.name"
-              :to="tech.tag ? `/tags/${tech.tag}` : undefined"
-              class="font-mono text-xs px-3 py-1.5 rounded-lg border transition-all hover:scale-105"
-              :class="tech.tag ? 'cursor-pointer hover:brightness-125' : 'cursor-default'"
-              :style="`color:${tech.color};border-color:${tech.color}33;background:${tech.color}0a`">
-              {{ tech.name }}
-            </component>
+            <template v-for="tech in stack" :key="tech.name">
+              <NuxtLink
+                v-if="tech.tag"
+                :to="`/tags/${encodeURIComponent(tech.tag)}`"
+                class="font-mono text-xs px-3 py-1.5 rounded-lg border transition-all hover:scale-105 cursor-pointer hover:brightness-125"
+                :style="`color:${tech.color};border-color:${tech.color}33;background:${tech.color}0a`">
+                {{ tech.name }}
+              </NuxtLink>
+              <span
+                v-else
+                class="font-mono text-xs px-3 py-1.5 rounded-lg border cursor-default"
+                :style="`color:${tech.color};border-color:${tech.color}33;background:${tech.color}0a`">
+                {{ tech.name }}
+              </span>
+            </template>
           </div>
         </div>
 
@@ -112,12 +118,12 @@
               <span class="hidden sm:inline text-[var(--color-text-muted)]">→</span>
               <span class="break-all text-[var(--color-neon-cyan)] group-hover:underline">{{ authorEmail }}</span>
             </a>
-            <NuxtLink href="/rss.xml"
+            <a href="/rss.xml"
               class="flex flex-col items-start gap-1 sm:flex-row sm:items-center sm:gap-3 group">
               <span class="text-[var(--color-text-muted)] w-16 shrink-0 group-hover:text-[var(--color-neon-purple)] transition-colors">RSS</span>
               <span class="hidden sm:inline text-[var(--color-text-muted)]">→</span>
               <span class="break-all text-[var(--color-neon-purple)] group-hover:underline">{{ siteUrl }}/rss.xml</span>
-            </NuxtLink>
+            </a>
           </div>
         </div>
 
@@ -130,7 +136,7 @@
             <div class="flex flex-col gap-1 sm:flex-row sm:items-baseline sm:gap-3">
               <span class="text-[var(--color-neon-cyan)] shrink-0 w-28">"nuxt"</span>
               <span class="hidden sm:inline opacity-40">#</span>
-              <span>v3 — Vue 全栈框架</span>
+              <span>v4 — Vue 全栈框架</span>
             </div>
             <div class="flex flex-col gap-1 sm:flex-row sm:items-baseline sm:gap-3">
               <span class="text-[var(--color-neon-cyan)] shrink-0 w-28">"tailwindcss"</span>
@@ -160,6 +166,8 @@
         </div>
       </div>
     </main>
+
+    <AppFooter />
   </div>
 </template>
 
@@ -231,7 +239,7 @@ const stack = [
   { name: 'TypeScript', color: '#3178c6', tag: 'typescript' },
   { name: 'Electron',   color: '#9feaf9', tag: 'electron' },
   { name: 'Linux',      color: '#f4a837', tag: 'linux' },
-  { name: 'Nuxt 3',     color: '#00dc82', tag: '' },
+  { name: 'Nuxt 4',     color: '#00dc82', tag: '' },
   { name: 'Cloudflare', color: '#f6821f', tag: '' },
   { name: 'OpenClaw',   color: '#b44cff', tag: '' },
 ]

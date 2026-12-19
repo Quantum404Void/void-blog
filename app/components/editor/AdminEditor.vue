@@ -1,17 +1,15 @@
 <script setup lang="ts">
 defineOptions({ name: 'AdminEditor' })
 
+import type { MarkdownIt as MarkdownItInstance } from 'markdown-it'
 import type { Post } from '~/types/post'
 import MarkdownIt from 'markdown-it'
 import { getApiErrorMessage } from '~/utils/apiError'
+import { applySharedMarkdownRules, renderArticleMarkdown } from '~/utils/markdown'
 import { createPostSlug } from '~/utils/postSlug'
 
 interface AdminPost extends Post {
   updated_at?: string
-}
-
-interface MarkdownRenderer {
-  render: (source: string) => string
 }
 
 const props = defineProps<{ isNew: boolean; initialSlug?: string }>()
@@ -60,9 +58,9 @@ const estimatedReadingMinutes = computed(() => {
 })
 
 const { buildMd } = useMarkdown()
-const mdInst = shallowRef<MarkdownRenderer | null>(null)
+const mdInst = shallowRef<MarkdownItInstance | null>(null)
 const previewState = shallowRef<'idle' | 'loading' | 'ready' | 'fallback'>('idle')
-const basicMd = new MarkdownIt({ html: false, linkify: true, typographer: true })
+const basicMd = applySharedMarkdownRules(new MarkdownIt({ html: false, linkify: true, typographer: true }))
 
 async function ensureMarkdownRenderer() {
   if (mdInst.value || previewState.value === 'loading') return
@@ -80,7 +78,7 @@ onMounted(() => { void ensureMarkdownRenderer() })
 const previewMode = shallowRef(false)
 const renderedPreview = computed(() => {
   if (!form.content) return ''
-  return (mdInst.value ?? basicMd).render(form.content)
+  return renderArticleMarkdown(mdInst.value ?? basicMd, form.content, form.title)
 })
 
 function togglePreview() {
@@ -259,6 +257,7 @@ async function save() {
             <label for="post-slug" class="block font-mono text-[10px] text-[var(--color-text-muted)] uppercase tracking-wider mb-1.5">Slug</label>
             <input id="post-slug" v-model="form.slug" :disabled="!isNew" maxlength="80" pattern="[a-z0-9]+(?:-[a-z0-9]+)*" placeholder="url-slug" @input="markSlugEdited"
               class="w-full bg-[var(--color-void-card)] border border-[var(--color-void-border)] rounded-lg px-3 font-mono text-xs text-[var(--color-text-primary)] outline-none focus:border-[rgba(0,212,255,0.4)] transition-colors disabled:opacity-50" />
+            <p class="mt-2 font-mono text-[9px] leading-relaxed text-[var(--color-text-muted)]">保存后不可修改；仅使用小写字母、数字和连字符。</p>
           </div>
           <div>
             <label for="post-date" class="block font-mono text-[10px] text-[var(--color-text-muted)] uppercase tracking-wider mb-1.5">发布日期</label>
@@ -273,7 +272,6 @@ async function save() {
               <span v-for="tag in parsedTags" :key="tag"
                 class="font-mono text-[10px] px-2 py-0.5 rounded-full bg-[var(--color-void-muted)] text-[var(--color-text-muted)]">#{{ tag }}</span>
             </div>
-            <p class="mt-2 font-mono text-[9px] leading-relaxed text-[var(--color-text-muted)]">保存后不可修改；仅使用小写字母、数字和连字符。</p>
           </div>
           <!-- 统计 -->
           <div class="border border-[var(--color-void-border)] rounded-lg p-3 space-y-1.5 font-mono text-[10px]">

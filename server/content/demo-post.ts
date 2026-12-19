@@ -1,41 +1,38 @@
 import type { Post } from '~~/app/types/post'
+import { calcWordCount } from '../utils/fts'
 
 export const DEMO_POST_SLUG = 'building-a-resilient-nuxt-content-pipeline'
 
-export const demoPost: Post = {
-  slug: DEMO_POST_SLUG,
-  title: '构建一条可靠的 Nuxt 内容管线：从 Markdown 到边缘渲染',
-  description: '一篇用于验证真实阅读体验的示例文章：涵盖 SSR、渐进增强、代码高亮、可访问性与失败回退。',
-  pub_date: '2026-07-10',
-  tags: ['Nuxt', 'Vue', 'Cloudflare', '工程实践'],
-  draft: false,
-  demo: true,
-  word_count: 2380,
-  content: `真正可靠的内容页面，不是“Markdown 能变成 HTML”就结束了。它还要在数据库暂时不可用、JavaScript 尚未加载、语法高亮仍在下载时，保持内容可读、链接可用、布局稳定。
+const demoContent = `真正可靠的内容页面，不是“Markdown 能变成 HTML”就结束了。它还要在数据库暂时不可用、JavaScript 尚未加载、语法高亮仍在下载时，依然保持正文可读、目录可跳、代码块可横向滚动且布局不抖动。
 
-这篇文章用一条小而完整的管线说明如何把这些约束放进同一个设计里：**服务端先交付结构，客户端再增强体验，任何一步失败都不遮住正文。**
+这篇文章沿着一条完整的请求链路，拆解如何把这些工程约束收敛进同一个设计：**服务端先交付稳定的结构与公式，客户端再增量叠加高亮和交互，任何单点失败都不遮住正文。**
 
-> 好的渐进增强不是准备两套页面，而是让同一份内容在能力增加时逐层变好。
+> 好的渐进增强不是维护两套页面，而是让同一份内容在能力逐层就绪时平滑升级。
 
 ## 先定义可靠性的边界
 
-在写组件之前，先明确页面必须守住的底线。
+写组件之前，先把文章页必须守住的基线写清楚：
 
-| 阶段 | 必须可用 | 可以延后 |
-| --- | --- | --- |
-| SSR 响应 | 标题、摘要、正文、链接 | 语法高亮、复制按钮 |
-| Hydration | 导航、目录、阅读进度 | 统计、评论 |
-| 增强完成 | 高亮、分享、朗读 | 非关键动画 |
+| 阶段 | 必须立即可用 | 允许延迟增强 | 失败时的兜底 |
+| --- | --- | --- | --- |
+| SSR 响应 | 标题、摘要、正文、表格、KaTeX 公式、目录锚点 | Shiki 语法高亮、代码复制按钮 | 展示服务端结构化 HTML |
+| Hydration | 导航、阅读进度条、目录联动、断点续读 | 阅读量、点赞、评论列表 | 正文与导航不受影响 |
+| 增强完成 | 代码高亮、外链安全属性、语音朗读 | 非关键入场动效 | 静默回退，不弹阻断报错 |
 
-这个顺序带来一个直接判断：如果 Shiki 加载失败，文章仍应完整；如果统计接口超时，标题和正文不应跟着报错。
+按这个优先级划分后，所有工程决策都会变简单：Shiki 加载失败时代码依然可读；统计或评论接口超时时，文章照常打开。
 
 :::tip 设计原则
-把“内容可见”当作基线，把动画和高亮当作奖励。不要让奖励成为进入内容的门票。
+把“内容抵达”当作基线，把动画、高亮与互动当作增益。不要让增益变成进入内容的门槛。
 :::
 
-## 服务端交付稳定的 HTML
+## 服务端交付稳定的结构
 
-服务端渲染只承担结构化工作：标题锚点、基础 Markdown、图片懒加载。高成本语法高亮留给客户端。
+在 Cloudflare Pages 边缘函数里，服务端渲染只做确定性、低开销的结构化转换：
+
+1. 自动剔除正文开头与文章 \`title\` 重复的一级标题，避免页面出现双 \`<h1>\`；
+2. 为 \`h2\` / \`h3\` 生成去重后的稳定锚点，让目录与页面内链接在 SSR 与客户端完全一致；
+3. 将表格包进可横向滚动的容器，防止宽表在手机端撑破布局；
+4. 直接在服务端完成 KaTeX 数学公式渲染，同时避开 \`$HOME\`、\`$PATH\` 或价格区间这类非公式文本。
 
 ~~~ts
 export default defineEventHandler(async (event) => {
@@ -47,19 +44,20 @@ export default defineEventHandler(async (event) => {
   const post = await findPublishedPost(event, slug)
   return {
     ...post,
-    content_html: getServerMd().render(post.content),
+    content_html: renderServerPostMarkdown(post.content, post.title), // [!code highlight]
   }
 })
 ~~~
 
-这里有两个刻意的选择：
+### 为什么把 Shiki 留在客户端
 
-1. 查询只返回已发布内容，权限边界留在服务端。
-2. HTML 与 Markdown 同时返回，客户端可在高亮器就绪后无闪烁替换。
+Shiki 携带几十种语言语法定义，直接打包进边缘 Worker 会显著抬高冷启动时间与包体积。我们可以用一个简单的首屏到达时间预算衡量收益：
 
-### 为什么不在服务端加载全部语言
+$$
+T_{\\text{readable}} = T_{\\text{edge}} + T_{\\text{d1}} + T_{\\text{ssr}} \\ll T_{\\text{readable}} + T_{\\text{shiki}}
+$$
 
-Shiki 的语言包和主题会显著增加边缘函数体积。对于 Cloudflare Pages，冷启动和包大小比“首屏代码立刻有颜色”更值得优先考虑。
+把高亮延后到客户端后，用户看到首屏正文只取决于 $T_{\\text{edge}} + T_{\\text{d1}} + T_{\\text{ssr}}$，而不必等待全部语法包下载完毕。
 
 ~~~ts
 const displayContent = computed(() =>
@@ -67,20 +65,19 @@ const displayContent = computed(() =>
 )
 ~~~
 
-这行代码很普通，却是整个回退策略的核心：增强结果不存在时，基础 HTML 永远还在。
+这行回退逻辑非常朴素，却保证了一件事：无论客户端处于加载中、弱网还是高亮初始化异常，服务端渲染出的完整正文始终在 DOM 里。
 
-## 客户端只做渐进增强
+## 客户端只做无闪烁的增量增强
 
-客户端挂载后再启动高亮器，并且只在结果确实变化时替换 DOM。
+挂载完成后再异步构建 Shiki 渲染器，且仅在结果确实变化时替换 HTML，并把复制按钮固定在代码块外层容器的右上角，避免横向滚动代码时按钮跟着滚走。
 
 ~~~ts
 watch(
-  () => post.value?.content,
-  async (content) => {
+  () => [post.value?.content, post.value?.title] as const,
+  async ([content, title]) => {
     if (!content) return
 
-    const markdown = await buildMd()
-    const highlighted = markdown.render(content)
+    const highlighted = await renderPost(content, title) // [!code ++]
     if (highlighted !== renderedContent.value) {
       renderedContent.value = highlighted
     }
@@ -89,57 +86,54 @@ watch(
 )
 ~~~
 
-:::warning 避免内容闪烁
-不要在高亮开始前清空服务端 HTML。慢速网络下，那会让正文先出现、再消失、最后重新出现。
+:::warning 避免正文闪烁
+不要在 Shiki 初始化前清空 \`renderedContent\` 或覆盖服务端 HTML。弱网环境下，那会让正文先出现、再空白、最后重新闪入。
 :::
 
-### 目录也要来自最终结构
+### 目录必须来自最终渲染结构
 
-目录不应该重新解析原始 Markdown，因为代码注释里的 \`#\`、自定义容器或内联 HTML 都可能制造错误标题。更稳妥的方式是从已渲染的 \`h2\`、\`h3\` 中提取锚点。
+目录如果直接用正则扫原始 Markdown，很容易把代码块里的 \`# 注释\` 误判为标题，也无法处理同名小节。从最终渲染结果提取带唯一 \`id\` 的 \`h2\` / \`h3\`，才能让桌面端侧边目录和移动端抽屉目录始终精确对齐。
 
 ## 把失败隔离在功能边界内
 
-浏览量、点赞和评论都是有价值的功能，但它们不是阅读文章的前置条件。每个功能独立请求、独立失败，正文不等待它们。
+阅读统计、点赞、评论和全文搜索都需要独立隔离：
 
-~~~ts
-async function loadStats() {
-  try {
-    stats.value = await $fetch(\`/api/stats/\${slug}\`)
-  }
-  catch {
-    stats.value = { views: 0, likes: 0 }
-  }
-}
-~~~
+- 统计接口失败时静默回退，不阻塞正文与目录；
+- 评论输入在渲染前做协议白名单校验，拒绝 \`javascript:\` 等危险链接；
+- 全文搜索先走 FTS5 词元净化查询，未命中或遇到 \`C++\` 这类符号词时自动回退到 \`LIKE\` 检索；
+- 本地开发即使没有 D1 binding，也能通过内置示例文章验证完整阅读链路。
 
-这种隔离也让本地开发更舒服：没有 D1 binding 时仍能校验排版、目录、代码块与响应式布局。
+## 可访问性与阅读细节
 
-## 可访问性不是最后一轮补丁
+技术博客最容易被忽略的往往不是配色，而是真实设备上的细节：
 
-文章页最常被忽略的不是颜色，而是交互尺寸和运动偏好：
+- 顶部阅读进度条铺满视口宽度，滚动时实时反馈当前位置；
+- 移动端目录抽屉在点击章节或按下 \`Esc\` 后立即收起，触控目标不小于 44 × 44 像素；
+- \`prefers-reduced-motion\` 下关闭平滑滚动与入场位移动画；
+- 语音朗读自动跳过代码块与装饰元素，只朗读清洗后的正文；
+- 全局快捷键（例如按 \`/\` 搜索）自动忽略编辑器与输入框，写作时绝不误触跳转。
 
-- 浮动目录按钮至少保留 44 × 44 像素触控区域；
-- 抽屉使用明确的 \`aria-label\` 与展开状态；
-- 键盘焦点不能只依靠颜色变化；
-- \`prefers-reduced-motion\` 下关闭平滑滚动和位移动画；
-- 正文行长控制在约 68–72 个字符，避免视线长距离往返。
-
-:::info 验证方式
-不要只拖动浏览器窗口。用 Playwright 固定桌面与手机视口，检查水平溢出、触控尺寸、控制台错误和减少动态效果媒体查询。
+:::info 上线前验证清单
+1. 运行单元测试、\`nuxt typecheck\` 与生产构建，确认零错误退出。
+2. 检查服务端渲染结果与客户端增强后的一致性，确认无重复 \`<h1>\` 与无 Hydration 警告。
+3. 在 390px 移动端视口验证宽表格、长代码块、复制按钮与目录抽屉交互。
+4. 在开启 \`prefers-reduced-motion\` 时确认无强制位移或滚动动画。
 :::
 
-## 最后的检查清单
+可靠性很少来自某一个炫酷框架。它更常来自一组克制而清晰的工程优先级：**先让内容稳定抵达，再逐层叠加体验；先守住安全与可访问性底线，再做性能打磨。**
+`
 
-上线前，我会按下面的顺序检查：
-
-1. 禁用 JavaScript，确认标题、正文和链接存在。
-2. 模拟慢速网络，确认高亮加载时没有内容闪烁。
-3. 让统计接口返回 500，确认阅读不受影响。
-4. 在 390px 视口打开目录，确认按钮和关闭操作可触达。
-5. 开启减少动态效果，确认阅读进度之外没有强制运动。
-
-可靠性很少来自某个复杂插件。它更常来自一组明确的优先级：**先让内容抵达，再让体验变好；先隔离失败，再添加能力。**
-`,
+export const demoPost: Post = {
+  slug: DEMO_POST_SLUG,
+  title: '构建一条可靠的 Nuxt 内容管线：从 Markdown 到边缘渲染',
+  description: '拆解个人技术博客的内容渲染管线：覆盖 SSR 结构化渲染、KaTeX 公式、Shiki 渐进高亮、安全隔离、可访问性与失败回退。',
+  pub_date: '2026-07-10',
+  updated_at: '2026-12-19',
+  tags: ['Nuxt', 'Vue', 'Cloudflare', '工程实践'],
+  draft: false,
+  demo: true,
+  word_count: calcWordCount(demoContent),
+  content: demoContent,
 }
 
 export const demoPostSummary = {

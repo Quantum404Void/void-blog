@@ -1,14 +1,17 @@
 // server/routes/og/[slug].ts
-import { hasD1, queryD1 } from '../../utils/d1'
 import { DEMO_POST_SLUG, demoPost } from '../../content/demo-post'
+import { hasD1, queryD1 } from '../../utils/d1'
+import { escapeXml, wrapOgText } from '../../utils/og'
+import { parseTags } from '../../utils/response'
 
 export default defineEventHandler(async (event) => {
-  const slug = getRouterParam(event, 'slug')!
+  const slug = getRouterParam(event, 'slug')
+  if (!slug) throw createError({ statusCode: 400, message: 'Missing slug' })
+
   const config = useRuntimeConfig()
   const siteName = config.public.siteName as string
   const authorName = config.public.authorName as string
 
-  // 取文章标题和 tags
   let title = siteName
   let description = ''
   let tags: string[] = []
@@ -17,13 +20,13 @@ export default defineEventHandler(async (event) => {
     const rows = await queryD1<{ title: string; description: string; tags: string }>(
       event,
       'SELECT title, description, tags FROM posts WHERE slug=? AND draft=0',
-      [slug]
+      [slug],
     )
     const row = rows[0]
     if (row) {
       title = row.title
       description = row.description || ''
-      tags = JSON.parse(row.tags || '[]')
+      tags = parseTags(row.tags)
     }
   }
   else if (slug === DEMO_POST_SLUG) {
@@ -32,30 +35,20 @@ export default defineEventHandler(async (event) => {
     tags = demoPost.tags
   }
 
-  // 截断标题避免超出
-  const shortTitle = title.length > 52 ? title.slice(0, 49) + '...' : title
-  const shortDesc = description.length > 80 ? description.slice(0, 77) + '...' : description
+  const titleLines = wrapOgText(title, 34, 3)
+  const descLines = wrapOgText(description, 60, 2)
   const tagsStr = tags.slice(0, 4).map(t => `#${t}`).join('  ')
 
-  // 文字换行（简单按字符数处理）
-  function wrapText(text: string, maxLen: number): string[] {
-    const lines: string[] = []
-    let cur = ''
-    for (const char of text) {
-      // CJK 字符算 2 宽
-      const w = /[\u4e00-\u9fa5]/.test(char) ? 2 : 1
-      if ((cur.length + w) > maxLen && cur) { lines.push(cur); cur = '' }
-      cur += char
-    }
-    if (cur) lines.push(cur)
-    return lines
-  }
-
-  const titleLines = wrapText(shortTitle, 22)
-
+  const titleStartY = 152
+  const titleLineHeight = 62
   const titleSvg = titleLines.map((line, i) =>
-    `<text x="60" y="${140 + i * 58}" font-family="monospace" font-size="48" font-weight="bold" fill="#e8e8f0">${escapeXml(line)}</text>`
-  ).join('\n')
+    `<text x="60" y="${titleStartY + i * titleLineHeight}" font-family="monospace" font-size="46" font-weight="bold" fill="#e8e8f0">${escapeXml(line)}</text>`,
+  ).join('\n  ')
+
+  const descStartY = titleStartY + titleLines.length * titleLineHeight + 28
+  const descSvg = descLines.map((line, i) =>
+    `<text x="60" y="${descStartY + i * 38}" font-family="monospace" font-size="24" fill="#9292b8">${escapeXml(line)}</text>`,
+  ).join('\n  ')
 
   const svg = `<?xml version="1.0" encoding="UTF-8"?>
 <svg width="1200" height="630" viewBox="0 0 1200 630" xmlns="http://www.w3.org/2000/svg">
@@ -70,47 +63,32 @@ export default defineEventHandler(async (event) => {
     </linearGradient>
   </defs>
 
-  <!-- 背景 -->
   <rect width="1200" height="630" fill="url(#bg)"/>
 
-  <!-- 网格点阵 -->
   <pattern id="grid" width="40" height="40" patternUnits="userSpaceOnUse">
     <circle cx="20" cy="20" r="0.8" fill="rgba(255,255,255,0.06)"/>
   </pattern>
   <rect width="1200" height="630" fill="url(#grid)"/>
 
-  <!-- 左侧渐变装饰条 -->
   <rect x="0" y="0" width="6" height="630" fill="url(#accent)"/>
 
-  <!-- 顶部 site 标识 -->
-  <text x="60" y="72" font-family="monospace" font-size="22" fill="#00ff88" letter-spacing="4">void.dev</text>
-  <text x="164" y="72" font-family="monospace" font-size="22" fill="#3a3a5a">/</text>
-  <text x="180" y="72" font-family="monospace" font-size="22" fill="#6868a0">blog</text>
+  <text x="60" y="72" font-family="monospace" font-size="22" fill="#00ff88" letter-spacing="4">${escapeXml(siteName)}</text>
+  <text x="196" y="72" font-family="monospace" font-size="22" fill="#3a3a5a">/</text>
+  <text x="214" y="72" font-family="monospace" font-size="22" fill="#9292b8">blog</text>
 
-  <!-- 文章标题 -->
   ${titleSvg}
 
-  <!-- 描述 -->
-  ${shortDesc ? `<text x="60" y="${140 + titleLines.length * 58 + 24}" font-family="monospace" font-size="26" fill="#6868a0">${escapeXml(shortDesc)}</text>` : ''}
+  ${descSvg}
 
-  <!-- 标签 -->
-  ${tagsStr ? `<text x="60" y="540" font-family="monospace" font-size="22" fill="#00d4ff">${escapeXml(tagsStr)}</text>` : ''}
+  ${tagsStr ? `<text x="60" y="535" font-family="monospace" font-size="22" fill="#00d4ff">${escapeXml(tagsStr)}</text>` : ''}
 
-  <!-- 底部分割线 -->
-  <rect x="60" y="570" width="200" height="1" fill="rgba(0,212,255,0.3)"/>
+  <rect x="60" y="566" width="200" height="1" fill="rgba(0,212,255,0.3)"/>
+  <text x="60" y="598" font-family="monospace" font-size="20" fill="#9292b8">${escapeXml(authorName)} · ${escapeXml(siteName)}</text>
 
-  <!-- 作者 -->
-  <text x="60" y="600" font-family="monospace" font-size="20" fill="#3a3a5a">${escapeXml(authorName)} · ${escapeXml(siteName)}</text>
-
-  <!-- 右侧装饰（大字终端符号） -->
   <text x="900" y="450" font-family="monospace" font-size="280" fill="rgba(0,255,136,0.04)" font-weight="bold">&gt;_</text>
 </svg>`
 
-  setHeader(event, 'Content-Type', 'image/svg+xml')
+  setHeader(event, 'Content-Type', 'image/svg+xml; charset=utf-8')
   setHeader(event, 'Cache-Control', 'public, max-age=86400')
   return svg
 })
-
-function escapeXml(str: string): string {
-  return str.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&apos;')
-}

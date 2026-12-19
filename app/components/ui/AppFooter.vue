@@ -21,8 +21,6 @@
 <script setup lang="ts">
 defineOptions({ name: 'AppFooter' })
 
-const { buildHash } = useRuntimeConfig().public as any
-
 withDefaults(defineProps<{
   backHref?: string
   backLabel?: string
